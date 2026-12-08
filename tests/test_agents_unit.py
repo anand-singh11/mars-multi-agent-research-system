@@ -95,46 +95,37 @@ class TestSupervisorNode:
 # ── Writer tests ──────────────────────────────────────────────────────────────
 
 class TestWriterNode:
-    """Tests for create_writer_chain() — mocks LLM invoke."""
+    """Tests for create_writer_chain() — mocks LLM calls."""
 
     def test_writer_returns_string(self):
-        with patch("mars.agents.ChatGroq") as mock_groq_cls, \
-             patch("mars.agents.TavilySearch"), \
-             patch("mars.agents.load_dotenv"):
-            mock_llm = MagicMock()
-            mock_llm.invoke.return_value = _make_llm_response("# Report\nThis is the draft.")
-            mock_groq_cls.return_value = mock_llm
-
-            import importlib
-
+        with patch.dict("os.environ", {"GROQ_API_KEY": "test", "TAVILY_API_KEY": "test"}):
             import mars.agents
-            importlib.reload(mars.agents)
 
-            writer = mars.agents.create_writer_chain()
-            state = _empty_state(research_findings=["Research point 1"])
-            result = writer(state)
+        with patch.object(
+            mars.agents,
+            "_call_llm",
+            return_value=_make_llm_response("# Report\nThis is the draft."),
+        ):
+            result = mars.agents.create_writer_chain()(
+                _empty_state(research_findings=["Research point 1"])
+            )
 
         assert isinstance(result, str)
         assert len(result) > 0
 
-    def test_writer_handles_llm_error_gracefully(self):
-        with patch("mars.agents.ChatGroq") as mock_groq_cls, \
-             patch("mars.agents.TavilySearch"), \
-             patch("mars.agents.load_dotenv"):
-            mock_llm = MagicMock()
-            mock_llm.invoke.side_effect = RuntimeError("LLM unavailable")
-            mock_groq_cls.return_value = mock_llm
-
-            import importlib
-
+    def test_writer_surfaces_llm_error(self):
+        with patch.dict("os.environ", {"GROQ_API_KEY": "test", "TAVILY_API_KEY": "test"}):
             import mars.agents
-            importlib.reload(mars.agents)
+
+        with patch.object(mars.agents, "_call_llm") as mock_call_llm:
+            llm_error = RuntimeError("LLM unavailable")
+            mock_call_llm.side_effect = llm_error
 
             writer = mars.agents.create_writer_chain()
-            result = writer(_empty_state())
+            with pytest.raises(RuntimeError, match="Failed to generate draft") as exc_info:
+                writer(_empty_state())
 
-        assert isinstance(result, str)
-        assert "Error" in result or len(result) > 0
+        assert exc_info.value.__cause__ is llm_error
 
 
 # ── Critique tests ────────────────────────────────────────────────────────────
