@@ -122,7 +122,10 @@ class TestWriterNode:
             mock_call_llm.side_effect = llm_error
 
             writer = mars.agents.create_writer_chain()
-            with pytest.raises(RuntimeError, match="Failed to generate draft") as exc_info:
+            with pytest.raises(
+                RuntimeError,
+                match="Failed to generate draft: LLM unavailable",
+            ) as exc_info:
                 writer(_empty_state())
 
         assert exc_info.value.__cause__ is llm_error

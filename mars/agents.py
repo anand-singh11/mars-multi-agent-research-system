@@ -281,7 +281,7 @@ def create_writer_chain():
             return content if content else "Draft in progress..."
         except Exception as e:
             print(f"Writer error: {e}")
-            raise RuntimeError("Failed to generate draft") from e
+            raise RuntimeError(f"Failed to generate draft: {e}") from e
 
     return writer_invoke
 
