@@ -28,11 +28,9 @@ if not os.environ.get("TAVILY_API_KEY"):
 
 # --- 1. Setup LLM and Tools ---
 
-# Initialize the Groq LLM
-# llama-3.3-70b-versatile: 30 RPM free tier (vs Gemini's 5 RPM)
-# Ideal for multi-agent workflows with many sequential LLM calls.
+# Initialize the Groq LLM with a production model available on the developer plan.
 llm = ChatGroq(
-    model="llama-3.3-70b-versatile",
+    model="openai/gpt-oss-120b",
     temperature=0.3,
     api_key=os.environ.get("GROQ_API_KEY")
 )
