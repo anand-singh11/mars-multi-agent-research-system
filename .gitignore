@@ -36,6 +36,8 @@ var/
 htmlcov/
 coverage.xml
 .ruff_cache/
+mars_research.db
+mars_research.db-*
 
 # IDEs and Editors
 .vscode/

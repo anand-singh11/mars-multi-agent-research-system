@@ -46,6 +46,9 @@ Main Task: {main_task}
 Research Findings:
 {research_findings}
 
+Available Evidence Sources:
+{research_sources}
+
 Current Draft: {draft}
 
 Critique Notes: {critique_notes}
@@ -55,7 +58,9 @@ Instructions:
 - If there is a current draft and critique notes, revise the draft to address all feedback
 - Structure the report with clear sections: Introduction, Main Findings, Analysis, Conclusion
 - Use formal, academic tone
-- Cite key information from the research findings
+- Cite factual claims with the exact source IDs shown in the findings, such as [S1]
+- Do not invent citation IDs or cite sources absent from the findings
+- Include a source list with the URLs corresponding to cited source IDs
 - Make the report comprehensive (aim for 800-1500 words)
 
 Write the complete report now:

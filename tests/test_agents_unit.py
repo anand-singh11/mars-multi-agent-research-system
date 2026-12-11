@@ -91,6 +91,17 @@ class TestSupervisorNode:
         result = supervisor(state)
         assert result["next_step"] == "writer"
 
+    def test_negated_approval_does_not_end_the_workflow(self):
+        supervisor = self._get_supervisor()
+        state = _empty_state(
+            research_findings=["findings"],
+            draft="Initial draft",
+            critique_notes="NOT APPROVED - Add more evidence.",
+            revision_number=1,
+        )
+
+        assert supervisor(state)["next_step"] == "writer"
+
 
 # ── Writer tests ──────────────────────────────────────────────────────────────
 
@@ -113,6 +124,24 @@ class TestWriterNode:
         assert isinstance(result, str)
         assert len(result) > 0
 
+    def test_writer_prompt_includes_source_ids_and_urls(self):
+        with patch.dict("os.environ", {"GROQ_API_KEY": "test", "TAVILY_API_KEY": "test"}):
+            import mars.agents
+
+        with patch.object(
+            mars.agents,
+            "_call_llm",
+            return_value=_make_llm_response("Report [S1]."),
+        ) as call_llm:
+            mars.agents.create_writer_chain()({
+                **_empty_state(research_findings=["Finding [S1]."]),
+                "research_sources": [
+                    {"id": "S1", "title": "Study", "url": "https://example.org"}
+                ],
+            })
+
+        prompt = call_llm.call_args.args[1]
+        assert "[S1] Study — https://example.org" in prompt
     def test_writer_surfaces_llm_error(self):
         with patch.dict("os.environ", {"GROQ_API_KEY": "test", "TAVILY_API_KEY": "test"}):
             import mars.agents
@@ -148,33 +177,53 @@ class TestCritiqueNode:
         critique = self._get_critique()
         state = _empty_state(draft="Short.")
         result = critique(state)
-        assert "APPROVED" in result.upper()
+        assert "APPROVED" not in result.upper()
+        assert "too short" in result.lower()
 
     def test_max_revisions_auto_approved(self):
         critique = self._get_critique()
         state = _empty_state(draft="A" * 200, revision_number=3)
         result = critique(state)
-        assert "APPROVED" in result.upper()
+        assert "APPROVED" not in result.upper()
+        assert "MAX_REVISIONS_REACHED" in result
 
     def test_critique_calls_llm_for_normal_draft(self):
-        with patch("mars.agents.ChatGroq") as mock_groq_cls, \
-             patch("mars.agents.TavilySearch"), \
-             patch("mars.agents.load_dotenv"):
-            mock_llm = MagicMock()
-            mock_llm.invoke.return_value = _make_llm_response("Needs more examples in section 2.")
-            mock_groq_cls.return_value = mock_llm
-
-            import importlib
-
+        with patch.dict("os.environ", {"GROQ_API_KEY": "test", "TAVILY_API_KEY": "test"}):
             import mars.agents
-            importlib.reload(mars.agents)
 
+        with patch.object(
+            mars.agents,
+            "_call_llm",
+            return_value=_make_llm_response("Needs more examples in section 2."),
+        ):
             critique = mars.agents.create_critique_chain()
             state = _empty_state(draft="A" * 200, revision_number=1)
             result = critique(state)
 
         assert isinstance(result, str)
         assert len(result) > 0
+
+    def test_graph_does_not_accept_negated_approval(self):
+        import mars.graph
+
+        state = _empty_state(
+            draft="A" * 200,
+            revision_number=1,
+        )
+        with patch("mars.graph.critique_chain", return_value="NOT APPROVED - Revise"):
+            result = mars.graph.critique_node(state)
+
+        assert result["next_step"] == "writer"
+        assert result["critique_notes"].startswith("NOT APPROVED")
+
+    def test_critique_surfaces_llm_error(self):
+        with patch.dict("os.environ", {"GROQ_API_KEY": "test", "TAVILY_API_KEY": "test"}):
+            import mars.agents
+
+        with patch.object(mars.agents, "_call_llm", side_effect=RuntimeError("LLM unavailable")):
+            critique = mars.agents.create_critique_chain()
+            with pytest.raises(RuntimeError, match="Critique failed: LLM unavailable"):
+                critique(_empty_state(draft="A" * 200, revision_number=1))
 
 
 # ── _call_llm helper tests ────────────────────────────────────────────────────
